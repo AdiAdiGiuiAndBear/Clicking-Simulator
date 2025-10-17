@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clicking Simulator 9000</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Styling for the Game - Overriding Tailwind where necessary for a game feel */
+        body {
+            background-color: #1a1a2e; /* Deep purple/blue background */
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .game-container {
+            max-width: 400px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Main Clicker Button Styling */
+        #clickerButton {
+            width: 250px;
+            height: 250px;
+            margin: 0 auto;
+            background: linear-gradient(145deg, #ff416c, #ff4b2b); /* Bright gradient */
+            border: 8px solid #333366;
+            border-radius: 50%;
+            font-size: 2rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+            box-shadow: 0 0 15px #ff416c, 0 0 30px #ff4b2b;
+            transition: all 0.1s ease-in-out;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            touch-action: manipulation; /* Improves mobile touch response */
+        }
+
+        #clickerButton:active {
+            transform: scale(0.95);
+            box-shadow: 0 0 5px #ff416c, 0 0 15px #ff4b2b;
+        }
+
+        /* Stats and Shop common styling */
+        .panel {
+            background-color: #2c2c54;
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            border: 1px solid #4a4a8a;
+        }
+
+        .shop-item {
+            background-color: #3e3e70;
+            transition: background-color 0.1s;
+        }
+        
+        .shop-item:hover {
+            background-color: #4a4a8a;
+        }
+
+        .buy-button {
+            background-color: #00b894; /* Green */
+            color: white;
+            transition: background-color 0.1s;
+        }
+        .buy-button:hover:not(:disabled) {
+            background-color: #00997c;
+        }
+        .buy-button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .stat-value {
+            font-weight: bold;
+            color: #00b894; /* Bright green for values */
+        }
+        
+        /* Mobile adjustments for shop */
+        @media (max-width: 480px) {
+            #clickerButton {
+                width: 200px;
+                height: 200px;
+            }
+        }
+    </style>
+    <script>
+        // --- GAME LOGIC ---
+
+        // Global Game State
+        let game = {
+            clicks: 0,
+            cpc: 1, // Clicks Per Click
+            cps: 0, // Clicks Per Second
+        };
+
+        // Upgrade Definitions
+        const upgrades = [
+            { id: 0, name: "Cursor Upgrade", baseCost: 15, costMultiplier: 1.2, cpcBonus: 1, cpsBonus: 0, count: 0 },
+            { id: 1, name: "Auto-Click Bot", baseCost: 100, costMultiplier: 1.15, cpcBonus: 0, cpsBonus: 5, count: 0 },
+            { id: 2, name: "Data Miner", baseCost: 1100, costMultiplier: 1.1, cpcBonus: 0, cpsBonus: 50, count: 0 },
+            { id: 3, name: "Quantum Processor", baseCost: 12000, costMultiplier: 1.08, cpcBonus: 10, cpsBonus: 200, count: 0 },
+        ];
+        
+        // --- Utility Functions ---
+
+        /**
+         * Formats a number for display (e.g., 1234567 -> 1,234,567)
+         * @param {number} num 
+         * @returns {string}
+         */
+        function formatNumber(num) {
+            if (num < 10000) {
+                return num.toFixed(2);
+            }
+            return Math.floor(num).toLocaleString('en-US');
+        }
+
+        /**
+         * Calculates the cost of the next item based on current count and multipliers.
+         * @param {number} baseCost 
+         * @param {number} multiplier 
+         * @param {number} currentCount 
+         * @returns {number}
+         */
+        function getNextCost(baseCost, multiplier, currentCount) {
+            return Math.floor(baseCost * (multiplier ** currentCount));
+        }
+
+        // --- Core Game Functions ---
+
+        /**
+         * Adds clicks when the main button is pressed.
+         */
+        function handleManualClick() {
+            game.clicks += game.cpc;
+            updateDisplay();
+            
+            // Visual feedback (pop-up text)
+            const clickButton = document.getElementById('clickerButton');
+            const clickText = document.createElement('div');
+            clickText.innerText = `+${game.cpc}`;
+            clickText.className = 'absolute text-xl font-extrabold text-white pointer-events-none opacity-0';
+            
+            // Random position near the center button
+            const xOffset = (Math.random() - 0.5) * 50;
+            const yOffset = (Math.random() - 0.5) * 50;
+
+            const rect = clickButton.getBoundingClientRect();
+            clickText.style.left = `${rect.left + rect.width / 2 + xOffset}px`;
+            clickText.style.top = `${rect.top + rect.height / 2 + yOffset}px`;
+
+            document.body.appendChild(clickText);
+
+            // Animate the text
+            clickText.animate([
+                { opacity: 1, transform: 'translateY(0) scale(1)' },
+                { opacity: 0, transform: 'translateY(-50px) scale(0.8)' }
+            ], {
+                duration: 800,
+                easing: 'ease-out'
+            }).onfinish = () => clickText.remove();
+        }
+
+        /**
+         * Handles the purchase of an upgrade item.
+         * @param {number} upgradeId 
+         */
+        function buyUpgrade(upgradeId) {
+            const upgrade = upgrades.find(u => u.id === upgradeId);
+            if (!upgrade) return console.error("Invalid upgrade ID");
+
+            const cost = getNextCost(upgrade.baseCost, upgrade.costMultiplier, upgrade.count);
+
+            if (game.clicks >= cost) {
+                game.clicks -= cost;
+                upgrade.count++;
+                
+                // Update game stats
+                game.cpc += upgrade.cpcBonus;
+                game.cps += upgrade.cpsBonus;
+                
+                updateShop();
+                updateDisplay();
+            } else {
+                console.log("Not enough clicks to buy: " + upgrade.name);
+            }
+        }
+
+        /**
+         * Main game loop for CPS.
+         */
+        function gameLoop() {
+            game.clicks += game.cps * (1 / 20); // Add clicks 20 times per second
+            updateDisplay();
+            
+            // Use requestAnimationFrame for smoother updates, but keep the CPS logic time-based
+            setTimeout(gameLoop, 50); 
+        }
+
+        // --- UI Update Functions ---
+
+        /**
+         * Updates the main stats display (Clicks, CPC, CPS).
+         */
+        function updateDisplay() {
+            document.getElementById('clicksDisplay').innerText = formatNumber(game.clicks);
+            document.getElementById('cpcDisplay').innerText = formatNumber(game.cpc);
+            document.getElementById('cpsDisplay').innerText = formatNumber(game.cps);
+            
+            // Update button states
+            upgrades.forEach(upgrade => {
+                const button = document.getElementById(`buyButton-${upgrade.id}`);
+                const cost = getNextCost(upgrade.baseCost, upgrade.costMultiplier, upgrade.count);
+                
+                if (button) {
+                    button.disabled = game.clicks < cost;
+                }
+            });
+        }
+
+        /**
+         * Renders the initial shop or updates it after a purchase.
+         */
+        function updateShop() {
+            const shopContainer = document.getElementById('shopContainer');
+            shopContainer.innerHTML = ''; // Clear previous content
+
+            upgrades.forEach(upgrade => {
+                const cost = getNextCost(upgrade.baseCost, upgrade.costMultiplier, upgrade.count);
+                const canAfford = game.clicks >= cost;
+
+                const itemHtml = `
+                    <div class="shop-item flex justify-between items-center p-3 rounded-lg my-2">
+                        <!-- Item Details -->
+                        <div class="flex-grow">
+                            <h3 class="text-lg font-semibold">${upgrade.name} (x${upgrade.count})</h3>
+                            <p class="text-sm text-gray-400">
+                                ${upgrade.cpcBonus > 0 ? `+${formatNumber(upgrade.cpcBonus)} CPC` : ''} 
+                                ${upgrade.cpsBonus > 0 ? `+${formatNumber(upgrade.cpsBonus)} CPS` : ''}
+                            </p>
+                        </div>
+                        
+                        <!-- Buy Button -->
+                        <button id="buyButton-${upgrade.id}" 
+                                class="buy-button py-2 px-4 ml-4 rounded-full text-sm font-bold shadow-md"
+                                onclick="buyUpgrade(${upgrade.id})">
+                            Buy: ${formatNumber(cost)}
+                        </button>
+                    </div>
+                `;
+                shopContainer.innerHTML += itemHtml;
+            });
+
+            // Re-update button states immediately after rendering
+            updateDisplay();
+        }
+
+
+        // --- Initialization ---
+
+        window.onload = function() {
+            // 1. Setup Auth and Firestore (Required boilerplate, though not used for persistence here)
+            // In a real Canvas environment, this ensures authentication is ready.
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+            
+            // 2. Initialize UI and Game Loop
+            document.getElementById('clickerButton').addEventListener('click', handleManualClick);
+            
+            updateShop();
+            updateDisplay();
+            gameLoop(); // Start the game loop
+        };
+
+    </script>
+</head>
+<body>
+
+    <div class="game-container">
+        
+        <!-- Title and Stats Panel -->
+        <h1 class="text-4xl font-extrabold text-center text-red-400">
+            Clicking Simulator 9000
+        </h1>
+
+        <div class="panel text-center">
+            <h2 class="text-2xl mb-2">Total Clicks:</h2>
+            <div id="clicksDisplay" class="text-6xl stat-value mb-4">0.00</div>
+            
+            <div class="flex justify-around text-lg">
+                <div>
+                    <span class="text-gray-300">CPC:</span> 
+                    <span id="cpcDisplay" class="stat-value">1</span>
+                </div>
+                <div>
+                    <span class="text-gray-300">CPS:</span> 
+                    <span id="cpsDisplay" class="stat-value">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Clicker -->
+        <div class="relative flex justify-center items-center">
+            <button id="clickerButton">
+                Click!
+            </button>
+        </div>
+
+        <!-- Shop Panel -->
+        <div class="panel">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2 border-gray-600">
+                Upgrade Terminal
+            </h2>
+            <div id="shopContainer">
+                <!-- Shop items will be injected here by JavaScript -->
+            </div>
+        </div>
+
+    </div>
+
+</body>
+</html>
+
+  
